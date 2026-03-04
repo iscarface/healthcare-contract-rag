@@ -1,0 +1,157 @@
+services:
+  vbc-postgres:
+    image: postgres:16.8-alpine
+    container_name: vbc-postgres
+    environment:
+      POSTGRES_DB: vbc
+      POSTGRES_USER: vbc
+      POSTGRES_PASSWORD: vbc
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vbc -d vbc"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  vbc-qdrant:
+    image: qdrant/qdrant:v1.17.0
+    container_name: vbc-qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/6333"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  vbc-minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: vbc-minio
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  vbc-redis:
+    image: redis:7-alpine
+    container_name: vbc-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  vbc-backend:
+    build: ./backend
+    container_name: vbc-backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://vbc:vbc@vbc-postgres:5432/vbc
+      QDRANT_HOST: vbc-qdrant
+      QDRANT_PORT: 6333
+      QDRANT_COLLECTION: vbc_contracts
+      MINIO_ENDPOINT: http://vbc-minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET: documents
+      MAX_UPLOAD_SIZE_MB: 10
+      ENABLE_RERANKING: false
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      REDIS_URL: redis://vbc-redis:6379/0
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/scripts:/app/scripts
+    depends_on:
+      vbc-postgres:
+        condition: service_healthy
+      vbc-qdrant:
+        condition: service_healthy
+      vbc-minio:
+        condition: service_healthy
+      vbc-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  vbc-celery-worker:
+    build: ./backend
+    container_name: vbc-celery-worker
+    command: ["watchfiles", "--filter", "python", "celery -A app.worker worker --loglevel=info --concurrency=2", "/app/app"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://vbc:vbc@vbc-postgres:5432/vbc
+      QDRANT_HOST: vbc-qdrant
+      QDRANT_PORT: 6333
+      QDRANT_COLLECTION: vbc_contracts
+      MINIO_ENDPOINT: http://vbc-minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET: documents
+      MAX_UPLOAD_SIZE_MB: 10
+      ENABLE_RERANKING: false
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      REDIS_URL: redis://vbc-redis:6379/0
+    volumes:
+      - ./backend/app:/app/app
+    depends_on:
+      vbc-postgres:
+        condition: service_healthy
+      vbc-qdrant:
+        condition: service_healthy
+      vbc-minio:
+        condition: service_healthy
+      vbc-redis:
+        condition: service_healthy
+
+  vbc-frontend:
+    build: ./frontend
+    container_name: vbc-frontend
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+  vbc-nginx:
+    image: nginx:1.28.2-alpine
+    container_name: vbc-nginx
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - vbc-backend
+      - vbc-frontend
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  minio_data:
+  redis_data:
