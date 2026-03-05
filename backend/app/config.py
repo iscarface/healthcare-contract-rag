@@ -19,10 +19,25 @@ class Settings(BaseSettings):
     qdrant_host: str = "localhost"
     qdrant_port: int = 6333
     qdrant_collection: str = "vbc_contracts"
+    qdrant_summary_collection: str = "vbc_doc_summaries"
+    similarity_threshold: float = 0.3
+    summary_score_spread_threshold: float = 0.15
 
     langchain_tracing_v2: bool = False
     langchain_api_key: str = ""
     langchain_project: str = "vbc-contracts"
+    langsmith_hub_owner: str = ""
+    classification_prompt_name: str = "vbc-classification"
+    extraction_prompt_name: str = "vbc-extraction"
+    chat_prompt_name: str = "vbc-chat"
+
+    # Per-task model configuration
+    embedding_model: str = "text-embedding-3-small"
+    classification_model: str = "gpt-4o-mini"
+    extraction_model: str = "gpt-4o-mini"
+    chat_model: str = "gpt-4o-mini"
+
+    enable_online_evaluation: bool = False
 
     max_upload_size_mb: int = 10
     enable_reranking: bool = False
@@ -34,7 +49,10 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
-    admin_email: str = "pochechyev@gmail.com"
+    sentry_dsn: str = ""
+    docs_password: str = ""
+
+    admin_email: str = ""
 
 
 @lru_cache

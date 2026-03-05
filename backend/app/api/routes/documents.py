@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.db import get_db
 from app.models.user import User
-from app.schemas.document import DocumentResponse, DocumentStatusResponse
+from app.schemas.document import DocumentResponse, DocumentStatusResponse, BatchUploadResponse, BatchUploadItemResult
 from app.services import document_service
 from app.tasks.document_tasks import process_document
 
@@ -47,6 +47,39 @@ async def upload_document(
 
     process_document.delay(str(doc.id), file_path)
     return doc
+
+
+@router.post("/upload-batch", response_model=BatchUploadResponse, status_code=status.HTTP_201_CREATED)
+async def upload_batch(
+    files: List[UploadFile] = File(...),
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+):
+    results: list[BatchUploadItemResult] = []
+    for file in files:
+        try:
+            document_service.validate_upload_file(file)
+            file_path, _ = await document_service.save_upload_file(file, str(current_user.id))
+            doc = await document_service.create_document(
+                user_id=current_user.id,
+                filename=file.filename,
+                file_path=file_path,
+                session=session,
+            )
+            process_document.delay(str(doc.id), file_path)
+            results.append(BatchUploadItemResult(
+                filename=file.filename or "unknown",
+                success=True,
+                document=DocumentResponse.model_validate(doc),
+            ))
+        except Exception as e:
+            results.append(BatchUploadItemResult(
+                filename=file.filename or "unknown",
+                success=False,
+                error=str(e),
+            ))
+
+    return BatchUploadResponse(results=results)
 
 
 @router.get("/", response_model=List[DocumentResponse])

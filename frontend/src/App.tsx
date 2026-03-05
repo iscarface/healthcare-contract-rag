@@ -68,7 +68,7 @@ function MainApp() {
   }, [loadDocuments, loadConversations])
 
   const handleDocumentUploaded = (doc: Document) => {
-    setDocuments((prev) => [doc, ...prev])
+    setDocuments((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)])
   }
 
   const handleConversationCreated = (id: string) => {

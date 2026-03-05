@@ -4,6 +4,17 @@ from app.config import get_settings
 
 settings = get_settings()
 
+if settings.sentry_dsn:
+    import sentry_sdk
+    from sentry_sdk.integrations.celery import CeleryIntegration
+
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        integrations=[CeleryIntegration()],
+        traces_sample_rate=0.1,
+        send_default_pii=False,
+    )
+
 celery_app = Celery(
     "vbc",
     broker=settings.redis_url,

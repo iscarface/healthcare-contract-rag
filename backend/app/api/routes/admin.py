@@ -10,6 +10,7 @@ from app.api.deps import require_superuser
 from app.config import get_settings
 from app.db import get_db
 from app.models.user import User
+from app.repositories.qdrant_repository import qdrant_repository
 from app.services.vector_store_service import vector_store_service
 
 logger = logging.getLogger(__name__)
@@ -76,7 +77,5 @@ async def _delete_minio_objects() -> int:
 
 
 async def _reset_qdrant_collection() -> None:
-    client = vector_store_service._get_client()
-    if client.collection_exists(settings.qdrant_collection):
-        client.delete_collection(settings.qdrant_collection)
+    qdrant_repository.delete_collection(settings.qdrant_collection)
     await vector_store_service.ensure_collection()

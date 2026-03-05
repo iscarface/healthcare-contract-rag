@@ -37,3 +37,14 @@ class DocumentStatusResponse(BaseModel):
     processed_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
+
+
+class BatchUploadItemResult(BaseModel):
+    filename: str
+    success: bool
+    document: Optional[DocumentResponse] = None
+    error: Optional[str] = None
+
+
+class BatchUploadResponse(BaseModel):
+    results: list[BatchUploadItemResult]

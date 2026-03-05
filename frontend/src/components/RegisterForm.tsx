@@ -25,11 +25,6 @@ export function RegisterForm({ onSwitchToLogin }: Props) {
       setError('Passwords do not match')
       return
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters')
-      return
-    }
-
     setLoading(true)
     try {
       await register(email, password)
@@ -80,7 +75,7 @@ export function RegisterForm({ onSwitchToLogin }: Props) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-              placeholder="Min. 8 characters"
+              placeholder="Enter password"
               autoComplete="new-password"
             />
           </div>
